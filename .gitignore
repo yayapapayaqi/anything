@@ -1,0 +1,8 @@
+.DS_Store
+node_modules/
+
+# Restaurants own their photos. Only the example shops' photos, which are CC BY 2.0, are shared here.
+food/*.jpg
+food/s/*.jpg
+!food/x-*.jpg
+!food/s/x-*.jpg
