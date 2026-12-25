@@ -470,7 +470,7 @@
       <section class="rules"><h2>Food rules</h2><div class="chips">${Object.entries(NEEDS).map(([k, v]) => `<button class="chip" data-a="need" data-k="${k}" aria-pressed="${S.needs.includes(k)}">${v}</button>`).join('')}</div>
         <label class="field1">Allergies or notes for the kitchen<input id="note" data-s="note" value="${e(S.note)}" maxlength="120" placeholder="Peanut allergy"></label><p class="fine">Added to every booking and order message you copy. Always confirm allergies with the restaurant too.</p>
         ${S.blocked.some(P) ? `<h2>Never show</h2><ul class="tastes">${S.blocked.map(P).filter(Boolean).map(p => `<li><span class="grow">${e(p.n)}</span><button class="link" data-a="unblock" data-id="${p.id}">Show again</button></li>`).join('')}</ul>` : ''}
-        <details><summary>About this version</summary><p class="fine">The restaurants are real. Their addresses, hours, prices and halal notes were read from public pages on ${CHECKED}, and each place names its page. Hours and prices change, so check before you go. The app does not book, order or pay for you: it writes the message and opens the restaurant's own page. Each food photo comes from that restaurant's own website and belongs to the restaurant. Where we found none, we show its menu instead. Mystery bags are examples. ${Store.online ? 'Your data is saved to your account.' : 'Your data is saved in this browser.'}</p></details>
+        <details><summary>About this version</summary><p class="fine">The restaurants are real. Their addresses, hours, prices and halal notes were read from public pages on ${CHECKED}, and each place names its page. Hours and prices change, so check before you go. The app does not book, order or pay for you: it writes the message and opens the restaurant's own page. A restaurant's photo comes from its own website and belongs to the restaurant. Where we have none, we show its menu instead. Mystery bags are examples. ${Store.online ? 'Your data is saved to your account.' : 'Your data is saved in this browser.'}</p></details>
         <p class="or"><button class="link" data-a="credits">Photo credits</button><button class="link" data-a="reset">Erase my data</button></p><claude-share></claude-share></section></div>`;
   }
 
@@ -585,8 +585,8 @@
     // Restaurants own their photos, so each one links to the page it is on. CC BY asks for the photographer, the title, the licence and a note of any change.
     credits() {
       const has = l => l.filter(shot).map(p => ({ p, f: shot(p) })), own = has(PLACES), made = has(DEMO), row = (p, text) => `<li><span class="thumb">${pic(p, 1)}</span><span>${text}</span></li>`;
-      return `<div class="pad"><h2 id="sheet-title">Photo credits</h2><p>These ${own.length} photos come from the restaurants' own websites and belong to them. We resized them and trimmed some edges. For the other ${PLACES.length - own.length} places we found no photo on a site of their own, so we show the menu instead.</p>
-        <ul class="quotes credits">${own.map(({ p, f }) => row(p, `<b>${e(p.n)}</b><br>${e(f.dish)}, from ${credit(f)}`)).join('')}</ul>
+      return `<div class="pad"><h2 id="sheet-title">Photo credits</h2>${own.length ? `<p>These ${own.length} photos come from the restaurants' own websites and belong to them. We resized them and trimmed some edges. The other ${PLACES.length - own.length} places show their menu instead.</p>
+        <ul class="quotes credits">${own.map(({ p, f }) => row(p, `<b>${e(p.n)}</b><br>${e(f.dish)}, from ${credit(f)}`)).join('')}</ul>` : '<p>This copy has no photos of the real restaurants. They belong to the restaurants, so it shows their menus instead.</p>'}
         <h3>Example shops</h3><p>These shops are made up. Their photos were shared on Flickr under ${Photos.LICENCE[0]}, and we resized them.</p><ul class="quotes credits">${made.map(({ p, f }) => row(p, `<b>${e(f.dish)}</b><br>"${e(f.title)}" by ${credit(f)}<br><span class="fine">Shown for ${e(p.n)}</span>`)).join('')}</ul></div>`;
     },
 
@@ -757,7 +757,7 @@
     if (x.link.trim() && !l) { $('#plink').focus(); return toast('That is not an Instagram or TikTok link'); }
     if (x.media) {
       btn.disabled = true; btn.textContent = 'Uploading';
-      try { const r = await Store.upload(x.file || files[x.media.id]); if (r) { m = { id: r.id, type: r.type, stored: true }; media[r.id] = media[x.media.id]; } else { m = x.media; toast('Photo kept for this visit only. Open the app on claude.ai to keep it.'); } }
+      try { const r = await Store.upload(x.file || files[x.media.id]); if (r) { m = { id: r.id, type: r.type, stored: true }; media[r.id] = media[x.media.id]; } else { m = x.media; toast('Photo kept for this visit only. It will be gone when you close this page.'); } }
       catch (err) { btn.disabled = false; btn.textContent = 'Post it'; return toast(err && err.code === 'unsupported_type' ? err.message : 'The upload did not go through. Try a smaller file.'); }
     }
     S.posts = [...S.posts, { id: uid(), place: x.place, r: x.r, text: x.text.trim(), at: Date.now(), media: m, ...(l ? { link: l.u } : {}) }]; Store.save(); closeSheet(true); go('discover'); scrollTo0();
