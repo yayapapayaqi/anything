@@ -34,6 +34,10 @@ Places with no photo on a site of their own have no row in `photos.js`, and the 
 
 The four made-up shops use Flickr photos under CC BY 2.0, which asks for the photographer's name, so keep the Photo credits screen.
 
+## Location
+
+"Near me" uses the browser's own location, once the person allows it. The position stays in memory and is never saved or sent. Only the choice to use it is remembered. It needs an https page, so it works on GitHub Pages, but claude.ai does not let pages read location, so there the app offers a list of stations instead. Distances are in a straight line.
+
 ## Where the restaurant details come from
 
 Each row in `data.js` names its source page, mostly Eatbook guides, read on the date in `CHECKED`. Coordinates come from Singapore postal codes. Instagram and TikTok links were found by web search and open in a new tab. Re-check hours, prices and halal notes before relying on them, and never add a rating, review or deal that the source does not show.

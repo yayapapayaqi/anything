@@ -44,6 +44,8 @@
     const r = Math.PI / 180, x = (b.lng - a.lng) * r * Math.cos((a.lat + b.lat) / 2 * r), y = (b.lat - a.lat) * r;
     return Math.sqrt(x * x + y * y) * 6371;
   }
+  // Singapore as a box that stops short of Johor Bahru. Every place on the list is inside it.
+  const inSG = p => p.lat > 1.15 && p.lat < 1.475 && p.lng > 103.59 && p.lng < 104.1;
   // p.week holds seven lists of [open, close] in hours, Sunday first. A close past 24 means after midnight, so the day before counts too.
   // Returns the closing time in today's hours, or 0 when it is shut.
   function openAt(p, h, day) {
@@ -146,6 +148,6 @@
   }
   const payout = d => ({ gross: d.price * d.qty, fee: FEE.bag * d.qty, net: (d.price - FEE.bag) * d.qty });
 
-  root.Core = { allin, money, cents, allocate, bill, km, openAt, band, feats, learn, taste, score, fits, deal, decide, tally, social, payout, slotRange, FEE, SIGNAL };
+  root.Core = { allin, money, cents, allocate, bill, km, inSG, openAt, band, feats, learn, taste, score, fits, deal, decide, tally, social, payout, slotRange, FEE, SIGNAL };
   if (typeof module !== 'undefined') module.exports = root.Core;
 })(typeof window !== 'undefined' ? window : globalThis);

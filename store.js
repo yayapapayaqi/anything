@@ -5,7 +5,7 @@
 (function () {
   const KEY = 'anything.v1', cap = (a, n) => a.slice(-n);
   const blank = () => ({
-    v: 1, at: 0, ready: false, area: 'Tanjong Pagar', budget: 0, radius: 5, sweet: false, needs: [], note: '', w: {}, swipes: 0, recent: [], stars: [], blocked: [], rank: [], ate: {},
+    v: 1, at: 0, ready: false, area: 'Tanjong Pagar', nearMe: false, budget: 0, radius: 5, sweet: false, needs: [], note: '', w: {}, swipes: 0, recent: [], stars: [], blocked: [], rank: [], ate: {},
     friends: [], plans: [], bills: [], bill: null, posts: [], comments: [], likes: [], deals: [], taken: {},
   });
   const Store = {

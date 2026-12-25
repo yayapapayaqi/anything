@@ -141,3 +141,9 @@ test('a newly rated place lands inside its own tier of the ranking', () => {
   assert.deepEqual(C.slotRange(rank, ate, 'no'), { lo: 3, hi: 4 });
   assert.deepEqual(C.slotRange([], {}, 'ok'), { lo: 0, hi: 0 });
 });
+
+test('a location counts only inside Singapore', () => {
+  for (const [lat, lng] of [[1.4491, 103.8185], [1.3404, 103.637], [1.3644, 103.9915], [1.2494, 103.8303]]) assert.ok(C.inSG({ lat, lng }));   // Sembawang, Tuas, Changi, Sentosa
+  for (const [lat, lng] of [[1.4927, 103.7414], [3.139, 101.6869], [1.1301, 104.0529], [51.5, -.12]]) assert.ok(!C.inSG({ lat, lng }));   // Johor Bahru, KL, Batam, London
+  for (const p of [...D.PLACES, ...Object.values(D.AREAS)]) assert.ok(C.inSG(p), p.n);
+});

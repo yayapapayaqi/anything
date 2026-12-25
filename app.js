@@ -1,6 +1,6 @@
 // Screens. Each view is a function that returns HTML; one click handler routes every [data-a] action.
 {
-  const { money, cents, km, openAt, deal, decide, tally, learn, fits, score, taste, allin, social, slotRange, FEE } = Core;
+  const { money, cents, km, inSG, openAt, deal, decide, tally, learn, fits, score, taste, allin, social, slotRange, FEE } = Core;
   const { AREAS, NEEDS, TAGS, PLACES, DEALS, DEMO, SETS } = Data;
   const S = Store.load();
   const $ = q => document.querySelector(q), $$ = q => [...document.querySelectorAll(q)];
@@ -92,7 +92,38 @@
   U.when = defaultWhen();
 
   // ---------- Where and what is allowed ----------
-  const here = () => AREAS[S.area];
+  // The person's own position. It lives in this variable only: never saved, never sent, gone when the page closes.
+  let spot = null, seeking = 0;
+  const here = () => spot || AREAS[S.area], hereName = () => spot ? 'you' : S.area;
+  const PUBLIC = 'https://yayapapayaqi.github.io/anything/';
+  const ask1 = opts => new Promise((ok, no) => navigator.geolocation ? navigator.geolocation.getCurrentPosition(g => ok({ lat: g.coords.latitude, lng: g.coords.longitude, acc: g.coords.accuracy, at: Date.now() }), no, opts) : no({ code: 1 }));
+  // Asked for with a tap. Every way it can fail ends at the list of stations, so nobody is stuck.
+  async function locate() {
+    if (seeking) return;
+    const my = seeking = Date.now(), paint = () => { if (U.stack.length) paintSheet(); render(); };
+    paint();
+    let got = null, why = '';
+    try { got = await ask1({ enableHighAccuracy: true, timeout: 12000, maximumAge: 60000 }); } catch (err) { why = err.code !== 1 ? 'lost' : window.claude ? 'claude' : 'no'; }
+    if (my !== seeking) return;   // a station was picked while we waited
+    seeking = 0;
+    if (got && got.acc > 8000) why = 'rough'; else if (got && !inSG(got)) why = 'abroad';
+    if (why) { S.nearMe = false; Store.save(); render(); return openSheet({ n: 'where', why }); }
+    spot = got; S.nearMe = true; redeal(); Store.save(); paint();
+    toast(got.acc > 1000 ? `Showing places near you, give or take ${Math.round(got.acc / 1000)} km` : 'Showing places near you');
+  }
+  // On a later visit, and after a while away, look again without asking, but only where the browser already said yes.
+  async function relocate() {
+    if (!S.nearMe || seeking || (spot && Date.now() - spot.at < 10 * MIN)) return;
+    try {
+      if ((await navigator.permissions.query({ name: 'geolocation' })).state !== 'granted') return;
+      const got = await ask1({ timeout: 12000, maximumAge: 300000 });
+      if (!S.nearMe || got.acc > 8000 || !inSG(got)) return;
+      const moved = !spot || km(spot, got) > .3, d = U.deck, started = U.group || (d && (d.i || d.rank));
+      if (moved && started) return;   // never swap the cards under someone who is choosing
+      spot = got; if (moved && !U.stack.length && !drag) { redeal(); render(); }
+    } catch (err) { /* stay with the station */ }
+  }
+  const setArea = a => { spot = null; seeking = 0; S.nearMe = false; S.area = a; };
   const dist = p => km(here(), p);
   const walk = p => { const d = dist(p), m = Math.max(1, Math.round(d / 4.8 * 60)); return m <= 25 ? `${m} min walk` : `${d.toFixed(1)} km`; };
   const context = (needs = S.needs) => ({ needs, budget: S.budget, ...mealTime(U.when), from: here(), radius: S.radius, sweet: S.sweet, blocked: S.blocked, recent: S.recent });
@@ -137,7 +168,7 @@
     const w = { now: 'Eating now', lunch: 'Lunch', dinner: 'Dinner', supper: 'Supper' }[U.when];
     const bits = [S.sweet && 'something sweet', S.budget && `up to S$${S.budget}`, ...S.needs.map(k => NEEDS[k].toLowerCase())].filter(Boolean);
     return `<div class="topline"><b class="mark">anything</b><button class="link" data-a="${U.solo ? 'group' : 'solo'}">${U.solo ? 'With friends' : 'Just me'}</button></div>
-      <button class="ask" data-a="filters"><span>${w} near ${e(S.area)}${bits.length ? ', ' + bits.join(', ') : ''}</span>${ic('down')}<span class="sr">Change</span></button>`;
+      <div class="asks"><button class="ask" data-a="filters"><span>${w} near ${e(hereName())}${bits.length ? ', ' + bits.join(', ') : ''}</span>${ic('down')}<span class="sr">Change</span></button>${spot ? '' : `<button class="nearme" data-a="locate" aria-label="Near me, use my location" ${seeking ? 'disabled' : ''}>${ic('pin')}${seeking ? 'Finding you' : 'Near me'}</button>`}</div>`;
   }
   const factsHTML = p => `<p class="facts">${[e(p.c), each(p), walk(p)].join(', ')}</p>`;
   function cardHTML(p, cls, wild) {
@@ -292,7 +323,7 @@
   const tileHTML = p => `<li class="tile"><button class="hit" data-a="place" data-id="${p.id}"><span class="ph">${pic(p).replace('<img ', '<img loading="lazy" ')}${S.rank.includes(p.id) ? '<span class="done">Eaten</span>' : ''}</span><b>${e(p.n)}</b><span>${e(p.c)}, ${each(p)}</span><span>${walk(p)}, ${openLow(p)}</span></button>${starBtn(p)}</li>`;
   const starBtn = p => `<button class="icon star ${S.stars.includes(p.id) ? 'on' : ''}" data-a="star" data-id="${p.id}" aria-pressed="${S.stars.includes(p.id)}" aria-label="Star ${e(p.n)}">${ic('star', S.stars.includes(p.id))}</button>`;
   function viewSearch() {
-    const pickArea = `<label class="inpick"><span class="sr">Near which station?</span><select id="area2" data-s="area">${Object.keys(AREAS).map(a => `<option ${a === S.area ? 'selected' : ''}>${a}</option>`).join('')}</select></label>`;
+    const pickArea = `<label class="inpick"><span class="sr">Near where?</span><select id="area2" data-s="area"><option value="@me" ${spot ? 'selected' : ''}>${spot ? 'you' : 'My location'}</option>${Object.keys(AREAS).map(a => `<option ${!spot && a === S.area ? 'selected' : ''}>${a}</option>`).join('')}</select></label>`;
     return `<section class="field"><h1>What's near ${pickArea}</h1><div class="find">${ic('search')}<input id="q" type="search" value="${e(U.q)}" placeholder="A dish, a place, a cuisine" aria-label="Search restaurants, dishes or areas" autocomplete="off"></div>
       <div class="picks">${Object.entries(FILT).map(([k, f]) => (k === 'safe' && !S.needs.length) || (k === 'been' && !S.rank.length) ? '' : `<button data-a="only" data-k="${k}" aria-pressed="${U.only.includes(k)}">${f[0]}</button>`).join('')}</div></section>
       <section class="band" id="hits"></section>`;
@@ -356,7 +387,7 @@
     return `<section class="field"><h1>What people are eating</h1><button class="tellus" data-a="compose">${ic('discover')}<span>What did you eat today?</span></button></section>
       <section class="lists" aria-label="Lists to eat through">${LISTS.map(([k, t]) => { const l = PLACES.filter(FILT[k][1]), n = l.filter(p => S.rank.includes(p.id)).length; const face = l.find(p => shot(p) && !used.has(p.id)) || l.find(shot); if (!face) return ''; used.add(face.id); return `<button data-a="list" data-k="${k}"><span class="ph">${pic(face)}</span><b>${t}</b><span>${n ? `${n} of ${l.length} eaten` : plural(l.length, 'place')}</span></button>`; }).join('')}</section>
       <section class="band">${posts.length ? `<h2>From you and your friends</h2><div class="feed">${posts.map(postHTML).join('')}</div>` : ''}
-      <div class="lead"><h2>From the restaurants</h2><div class="flip" role="tablist"><button role="tab" data-a="feed" data-v="you" aria-selected="${U.feed !== 'near'}">For you</button><button role="tab" data-a="feed" data-v="near" aria-selected="${U.feed === 'near'}">Near ${e(S.area)}</button></div></div>
+      <div class="lead"><h2>From the restaurants</h2><div class="flip" role="tablist"><button role="tab" data-a="feed" data-v="you" aria-selected="${U.feed !== 'near'}">For you</button><button role="tab" data-a="feed" data-v="near" aria-selected="${U.feed === 'near'}">Near ${e(hereName())}</button></div></div>
       ${show.length ? `<div class="feed">${show.map(postHTML).join('')}</div>` : '<div class="empty"><p>No linked places fit your food rules.</p></div>'}
       ${web.length > show.length ? `<button class="btn quiet wide" data-a="more">Show more</button>` : ''}<p class="fine">Videos open in TikTok or Instagram and belong to the people who made them. The food photos come from each restaurant's own website.</p></section>`;
   }
@@ -470,7 +501,7 @@
       <section class="rules"><h2>Food rules</h2><div class="chips">${Object.entries(NEEDS).map(([k, v]) => `<button class="chip" data-a="need" data-k="${k}" aria-pressed="${S.needs.includes(k)}">${v}</button>`).join('')}</div>
         <label class="field1">Allergies or notes for the kitchen<input id="note" data-s="note" value="${e(S.note)}" maxlength="120" placeholder="Peanut allergy"></label><p class="fine">Added to every booking and order message you copy. Always confirm allergies with the restaurant too.</p>
         ${S.blocked.some(P) ? `<h2>Never show</h2><ul class="tastes">${S.blocked.map(P).filter(Boolean).map(p => `<li><span class="grow">${e(p.n)}</span><button class="link" data-a="unblock" data-id="${p.id}">Show again</button></li>`).join('')}</ul>` : ''}
-        <details><summary>About this version</summary><p class="fine">The restaurants are real. Their addresses, hours, prices and halal notes were read from public pages on ${CHECKED}, and each place names its page. Hours and prices change, so check before you go. The app does not book, order or pay for you: it writes the message and opens the restaurant's own page. A restaurant's photo comes from its own website and belongs to the restaurant. Where we have none, we show its menu instead. Mystery bags are examples. ${Store.online ? 'Your data is saved to your account.' : 'Your data is saved in this browser.'}</p></details>
+        <details><summary>About this version</summary><p class="fine">The restaurants are real. Their addresses, hours, prices and halal notes were read from public pages on ${CHECKED}, and each place names its page. Hours and prices change, so check before you go. The app does not book, order or pay for you: it writes the message and opens the restaurant's own page. A restaurant's photo comes from its own website and belongs to the restaurant. Where we have none, we show its menu instead. Mystery bags are examples. If you tap Near me, your location is used on this page only and is never saved or sent to us. ${Store.online ? 'Your data is saved to your account.' : 'Your data is saved in this browser.'}</p></details>
         <p class="or"><button class="link" data-a="credits">Photo credits</button><button class="link" data-a="reset">Erase my data</button></p><claude-share></claude-share></section></div>`;
   }
 
@@ -513,10 +544,22 @@
   const slotTime = (b) => { const d = day0(b.day); d.setMinutes(b.h * 60); return +d; };
   const cartOf = p => { const l = p.menu.map((m, i) => ({ ...m, i, q: U.cart.qty[i] || 0 })).filter(m => m.q); return { l, sub: l.reduce((a, m) => a + m.c * m.q, 0) }; };
 
+  const nearHTML = me => `<div class="chips">${me ? `<button class="chip" data-a="locate" aria-pressed="${!!spot}" ${seeking ? 'disabled' : ''}>${ic('pin')}${seeking ? 'Finding you' : 'My location'}</button>` : ''}${Object.keys(AREAS).map(a => `<button class="chip" data-a="area" data-k="${a}" aria-pressed="${!spot && a === S.area}">${a}</button>`).join('')}</div>`;
+  const LOST = {
+    no: ['We can\'t see where you are', 'Location is off for this page. To turn it on, open your browser\'s settings for this site and allow location, then try again. Or pick the nearest station.'],
+    lost: ['We couldn\'t find you', 'Your device did not give a location in time. Try again, or pick the nearest station.'],
+    rough: ['We couldn\'t place you closely enough', 'Your device only knows roughly where you are, which is common on a computer. Pick the nearest station.'],
+    abroad: ['You seem to be outside Singapore', 'Every place here is in Singapore. Pick a station to look around it.'],
+    claude: ['Location is not available here', 'Claude does not let this page see where you are. Pick the nearest station, or use the public version, where it works.'],
+  };
   const SHEETS = {
+    where(o) {
+      const [t, say] = LOST[o.why] || LOST.lost;
+      return `<div class="pad"><h2 id="sheet-title">${t}</h2><p>${say}</p>${nearHTML()}<div class="foot"><button class="btn wide" data-a="close">Show me places near ${e(S.area)}</button>${o.why === 'claude' ? link(PUBLIC, 'Open the public version', '', 'btn quiet wide') : ['no', 'lost'].includes(o.why) ? '<button class="btn quiet wide" data-a="retry">Try again</button>' : ''}</div></div>`;
+    },
     filters: () => `<div class="pad"><h2 id="sheet-title">What works for you?</h2>
       <h3>What for</h3><div class="chips">${[['', 'A proper meal'], ['1', 'Something sweet or coffee']].map(([k, v]) => `<button class="chip" data-a="sweet" data-k="${k}" aria-pressed="${!!k === S.sweet}">${v}</button>`).join('')}</div>
-      <h3>Near</h3><div class="chips">${Object.keys(AREAS).map(a => `<button class="chip" data-a="area" data-k="${a}" aria-pressed="${a === S.area}">${a}</button>`).join('')}</div>
+      <h3>Near</h3>${nearHTML(true)}
       <h3>When</h3><div class="chips">${Object.entries(WHEN).map(([k, v]) => `<button class="chip" data-a="when" data-k="${k}" aria-pressed="${k === U.when}">${v[0]}</button>`).join('')}</div>
       <h3>How far</h3><div class="chips">${[[1.5, 'Walkable'], [5, 'Within 5 km'], [0, 'Anywhere']].map(([k, v]) => `<button class="chip" data-a="radius" data-k="${k}" aria-pressed="${k === S.radius}">${v}</button>`).join('')}</div>
       <h3>Price a head, with service and GST</h3><div class="chips">${[[0, 'Any price'], [10, 'Up to S$10'], [20, 'Up to S$20'], [35, 'Up to S$35']].map(([k, v]) => `<button class="chip" data-a="budget" data-k="${k}" aria-pressed="${k === S.budget}">${v}</button>`).join('')}</div>
@@ -654,7 +697,7 @@
     list(d) { U.q = ''; U.only = [d.k]; U.sort = 'near'; go('search'); },
     next() { const d = U.deck; if (++d.at >= d.rank.length) redeal(); render(); if (!U.deck.rank) scrollTo0(); }, again() { redeal(); render(); scrollTo0(); },
     solo() { U.solo = true; render(); }, group() { U.solo = false; render(); }, filters: () => openSheet({ n: 'filters' }),
-    area(d) { S.area = d.k; filt(); }, when(d) { U.when = d.k; filt(); }, radius(d) { S.radius = +d.k; filt(); }, budget(d) { S.budget = +d.k; filt(); }, sweet(d) { S.sweet = !!d.k; filt(); },
+    area(d) { setArea(d.k); filt(); }, locate, retry() { A.close(); locate(); }, when(d) { U.when = d.k; filt(); }, radius(d) { S.radius = +d.k; filt(); }, budget(d) { S.budget = +d.k; filt(); }, sweet(d) { S.sweet = !!d.k; filt(); },
     need(d) { S.needs = toggle(S.needs, d.k); if (d.k === 'vegan' && S.needs.includes('vegan') && !S.needs.includes('veg')) S.needs.push('veg'); filt(); if (!U.stack.length) render(); },
     // group
     fneed(d) { const f = S.friends[d.i]; f.needs = toggle(f.needs, d.k); Store.save(); render(); }, fdel(d) { S.friends.splice(d.i, 1); Store.save(); render(); },
@@ -785,7 +828,7 @@
   });
   document.addEventListener('change', async ev => {
     const t = ev.target, d = t.dataset;
-    if (d.s === 'area') { S.area = t.value; Store.save(); redeal(); paintHits(); } if (d.s === 'sort') { U.sort = t.value; paintHits(); }
+    if (d.s === 'area') { if (t.value === '@me') { t.value = S.area; locate(); } else { setArea(t.value); Store.save(); redeal(); render(); } } if (d.s === 'sort') { U.sort = t.value; paintHits(); }
     if (d.s === 'dealsafe') { U.dealSafe = t.checked; render(); }
     if (t.id === 'shot' && t.files[0]) {
       const f = t.files[0]; if (!/^(image|video)\//.test(f.type)) return toast('Choose a photo or a video'); if (f.size > 32e6) return toast('That file is over 32 MB. Choose a shorter clip.');
@@ -839,6 +882,7 @@
   function restore(d) {
     U = { ...U, ...d, when: WHEN[d.when] ? d.when : U.when, deck: whole(d.deck) ? d.deck : null, group: whole(d.group) ? d.group : null, stack: Array.isArray(d.stack) && d.stack.every(known) ? d.stack : [] };
   }
-  const start = d => { if (d && d.tab) restore(d); show(); if (U.stack.length) paintSheet(true); };
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) relocate(); });
+  const start = d => { if (d && d.tab) restore(d); show(); if (U.stack.length) paintSheet(true); relocate(); };
   if (hot?.ready) hot.ready(start); else start(hot?.data);
 }
